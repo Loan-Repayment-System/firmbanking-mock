@@ -25,3 +25,5 @@ telegram:
   port: 9001
   read-timeout: 10s
   thread-pool-size: 20
+  # 집금이체를 처리하기 전에 기다리는 시간. 부하 테스트(load)에서만 준다.
+  collection-delay: 0ms

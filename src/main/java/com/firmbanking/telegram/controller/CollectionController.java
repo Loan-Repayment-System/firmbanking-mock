@@ -7,6 +7,7 @@ import com.firmbanking.domain.transfer.service.TransferService;
 import com.firmbanking.global.code.ResponseCode;
 import com.firmbanking.global.code.TransferType;
 import com.firmbanking.telegram.TelegramController;
+import com.firmbanking.telegram.TelegramProperties;
 import com.firmbanking.telegram.codec.CommonField;
 import com.firmbanking.telegram.codec.CommonPart;
 import com.firmbanking.telegram.codec.InvalidTelegramException;
@@ -21,6 +22,7 @@ import java.math.BigDecimal;
 /**
  * 집금이체 2000/200 (전문 명세 4.2절).
  * 입금후잔액부호·입금후잔액·수수료는 정상일 때만 채운다.
+ * 처리 전에 telegram.collection-delay만큼 기다린다. 트랜잭션 밖이라 계좌 잠금을 잡지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,6 +30,7 @@ public class CollectionController implements TelegramController {
 
     private final CompanyService companyService;
     private final TransferService transferService;
+    private final TelegramProperties properties;
 
     @Override
     public String telegramTypeCode() {
@@ -41,6 +44,7 @@ public class CollectionController implements TelegramController {
 
     @Override
     public ResponseCode process(RequestTelegram request, ResponseTelegram response) {
+        delay();
         if (!companyService.isRegistered(request.getCommonPart().getCompanyNo())) {
             return ResponseCode.UNREGISTERED_COMPANY;
         }
@@ -49,6 +53,18 @@ public class CollectionController implements TelegramController {
             write(response, result);
         }
         return result.getResponseCode();
+    }
+
+    private void delay() {
+        if (properties.collectionDelay().isZero()) {
+            return;
+        }
+        try {
+            Thread.sleep(properties.collectionDelay().toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("집금이체 응답 지연 중 인터럽트", e);
+        }
     }
 
     private static ExecuteTransferRequest read(RequestTelegram request) {
